@@ -385,15 +385,18 @@ PY
 action_wreckfest_tools() {
   local reg="${WF2_PFX}/system.reg"
   local ctrl_dir="${WF2_PFX}/drive_c/users/steamuser/Documents/My Games/Wreckfest 2"
+  local saved_snap="${SCRIPT_DIR}/controllers.riub.good"
 
   echo ""
   echo "${BOLD}Wreckfest 2 / Proton Tools:${RESET}"
   echo "  1) Show current Proton winebus settings"
   echo "  2) Apply recommended winebus settings (DisableHidraw=1, Enable SDL=1)"
   echo "  3) Delete temporary Proton debug log (steam-1203190.log)"
-  echo "  4) Back up current Wreckfest 2 controllers.riub"
+  echo "  4) Save current controllers.riub as your known-good backup"
+  echo "  5) Restore your known-good controllers.riub backup"
+  echo "  6) Reset controllers.riub (fixes broken Keyboard/Esc — disable Steam Cloud first!)"
   echo "  0) Back"
-  read -rp "Choose [0-4]: " c
+  read -rp "Choose [0-6]: " c
   case "${c}" in
     1)
       if [[ -f "${reg}" ]]; then
@@ -440,13 +443,64 @@ PY
       ;;
     4)
       local found
-      found="$(find "${ctrl_dir}" -name 'controllers.riub' 2>/dev/null | head -n 1 || true)"
+      found="$(find "${ctrl_dir}" -path '*/savegame/controllers.riub' 2>/dev/null | head -n 1 || true)"
       if [[ -n "${found}" ]]; then
-        local bak="${found}.bak-$(date +%Y%m%d-%H%M%S)"
-        cp -a "${found}" "${bak}"
-        echo "${GREEN}Backed up to:${RESET} ${bak}"
+        cp -a "${found}" "${saved_snap}"
+        echo "${GREEN}Saved known-good bindings from ${found} to:${RESET} ${saved_snap}"
       else
-        echo "${RED}No controllers.riub found.${RESET}"
+        echo "${RED}No savegame/controllers.riub found.${RESET}"
+      fi
+      ;;
+    5)
+      if pgrep -f 'Wreckfest2.exe' >/dev/null 2>&1; then
+        echo "${YELLOW}Please close Wreckfest 2 first before restoring controllers.riub.${RESET}"
+      elif [[ ! -f "${saved_snap}" ]]; then
+        echo "${RED}No saved snapshot found at ${saved_snap}. Run option 4 once your bindings are set up.${RESET}"
+      else
+        local save_dir
+        save_dir="$(find "${ctrl_dir}" -maxdepth 3 -type d -name 'savegame' 2>/dev/null | head -n 1 || true)"
+        if [[ -n "${save_dir}" ]]; then
+          local ts
+          ts="$(date +%Y%m%d-%H%M%S)"
+          [[ -f "${save_dir}/controllers.riub" ]] && cp -a "${save_dir}/controllers.riub" "${save_dir}/controllers.riub.bak-${ts}"
+          cp -a "${saved_snap}" "${save_dir}/controllers.riub"
+          echo "${GREEN}Restored known-good bindings to ${save_dir}/controllers.riub.${RESET}"
+          local remote_f
+          for remote_f in "${HOME}"/.var/app/com.valvesoftware.Steam/.local/share/Steam/userdata/*/1203190/remote/controllers.riub; do
+            if [[ -f "${remote_f}" ]]; then
+              cp -a "${saved_snap}" "${remote_f}"
+              echo "${GREEN}Also updated Steam remote copy: ${remote_f}${RESET}"
+            fi
+          done
+        else
+          echo "${RED}Could not locate Wreckfest 2 savegame directory.${RESET}"
+        fi
+      fi
+      ;;
+    6)
+      if pgrep -f 'Wreckfest2.exe' >/dev/null 2>&1; then
+        echo "${YELLOW}Please close Wreckfest 2 first.${RESET}"
+      else
+        local ts cleared=0 f
+        ts="$(date +%Y%m%d-%H%M%S)"
+        while IFS= read -r f; do
+          [[ -z "${f}" ]] && continue
+          mv "${f}" "${f}.bak-${ts}"
+          echo "${GREEN}Moved ${f} -> ${f}.bak-${ts}${RESET}"
+          cleared=1
+        done < <(find "${ctrl_dir}" -path '*/savegame/controllers.riub' 2>/dev/null)
+        for f in "${HOME}"/.var/app/com.valvesoftware.Steam/.local/share/Steam/userdata/*/1203190/remote/controllers.riub; do
+          if [[ -f "${f}" ]]; then
+            mv "${f}" "${f}.bak-${ts}"
+            echo "${GREEN}Moved ${f} -> ${f}.bak-${ts}${RESET}"
+            cleared=1
+          fi
+        done
+        if [[ "${cleared}" -eq 1 ]]; then
+          echo "${YELLOW}Keep Steam Cloud unchecked until after your first launch + rebind so Steam doesn't re-download the old file.${RESET}"
+        else
+          echo "No controllers.riub found (already cleared)."
+        fi
       fi
       ;;
     0|"") return ;;
@@ -462,10 +516,18 @@ action_reinstall_driver() {
     pause
     return
   fi
-  read -rp "Run sudo bash ${installer}? [y/N]: " yn
-  if [[ "${yn,,}" == "y" ]]; then
-    sudo bash "${installer}"
-  fi
+  echo ""
+  echo "${BOLD}Rebuild / Reinstall TMX Driver:${RESET}"
+  echo "  1) DKMS install (recommended — auto-rebuilds on kernel updates)"
+  echo "  2) Non-DKMS build & install (--no-dkms — for current kernel only)"
+  echo "  0) Cancel"
+  read -rp "Choose [0-2]: " c
+  case "${c}" in
+    1) sudo bash "${installer}" ;;
+    2) sudo bash "${installer}" --no-dkms ;;
+    0|"") return ;;
+    *) echo "${RED}Invalid choice.${RESET}" ;;
+  esac
   pause
 }
 
@@ -494,7 +556,7 @@ while true; do
   echo "    9) Switch TMX Xbox Mode → PC Wheel Mode (tmdrv)"
   echo "   10) Save Default Range & Autocenter for Boot/Plug-in (udev)"
   echo "   11) Wreckfest 2 / Proton Tools (winebus, logs, backups)"
-  echo "   12) Rebuild / Reinstall TMX Driver (DKMS)"
+  echo "   12) Rebuild / Reinstall TMX Driver (DKMS or non-DKMS)"
   echo ""
   echo "    0) Quit"
   echo "${CYAN}======================================================${RESET}"

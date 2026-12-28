@@ -8,10 +8,33 @@ fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VERSION="1.0"
+USE_DKMS=1
 
-echo "=== 1/5 Installing dependencies (dkms, python3-libusb1, joystick, git) ==="
-apt-get update
-apt-get install -y dkms python3-libusb1 joystick git
+for arg in "$@"; do
+  case "${arg}" in
+    --no-dkms) USE_DKMS=0 ;;
+    -h|--help)
+      echo "Usage: sudo bash $0 [--no-dkms]"
+      echo "  (default)  Build and install hid-t150 via DKMS (auto-rebuilds on kernel updates)"
+      echo "  --no-dkms  Build hid-t150 directly with make, sign if MOK exists, install to /lib/modules/\$(uname -r)/extra/"
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: ${arg} (use --no-dkms or --help)"
+      exit 1
+      ;;
+  esac
+done
+
+if [[ "${USE_DKMS}" -eq 1 ]]; then
+  echo "=== 1/5 Installing dependencies (dkms, python3-libusb1, joystick, git) ==="
+  apt-get update
+  apt-get install -y dkms python3-libusb1 joystick git
+else
+  echo "=== 1/5 Installing dependencies (build-essential, python3-libusb1, joystick, git) ==="
+  apt-get update
+  apt-get install -y build-essential python3-libusb1 joystick git
+fi
 
 if [[ ! -d "${SCRIPT_DIR}/tmdrv" ]]; then
   echo "Cloning patched tmdrv..."
@@ -30,22 +53,41 @@ cp -a "${SCRIPT_DIR}/tmdrv/tmdrv.py" /usr/local/lib/tmdrv/
 cp -a "${SCRIPT_DIR}/tmdrv/tmdrv_devices" /usr/local/lib/tmdrv/
 chmod 0755 /usr/local/lib/tmdrv/tmdrv.py
 
-echo "=== 3/5 Building & installing patched hid-t150 (${VERSION}) via DKMS ==="
-old_vers="$(dkms status 2>/dev/null | awk -F'[,/ ]+' '/^t150/{print $2}' | sort -u || true)"
-for v in ${old_vers}; do
-  dkms remove -m t150 -v "${v}" --all || true
-done
-rmmod hid_t150 2>/dev/null || true
+if [[ "${USE_DKMS}" -eq 1 ]]; then
+  echo "=== 3/5 Building & installing patched hid-t150 (${VERSION}) via DKMS ==="
+  old_vers="$(dkms status 2>/dev/null | awk -F'[,/ ]+' '/^t150/{print $2}' | sort -u || true)"
+  for v in ${old_vers}; do
+    dkms remove -m t150 -v "${v}" --all || true
+  done
+  rmmod hid_t150 2>/dev/null || true
 
-rm -rf "/usr/src/t150-${VERSION}"
-mkdir -p "/usr/src/t150-${VERSION}/build"
-cp -TR "${SCRIPT_DIR}/t150_driver/hid-t150" "/usr/src/t150-${VERSION}/hid-t150"
-cp "${SCRIPT_DIR}/t150_driver/dkms_make.mak" "/usr/src/t150-${VERSION}/Makefile"
-cp "${SCRIPT_DIR}/t150_driver/dkms.conf" "/usr/src/t150-${VERSION}/"
+  rm -rf "/usr/src/t150-${VERSION}"
+  mkdir -p "/usr/src/t150-${VERSION}/build"
+  cp -TR "${SCRIPT_DIR}/t150_driver/hid-t150" "/usr/src/t150-${VERSION}/hid-t150"
+  cp "${SCRIPT_DIR}/t150_driver/dkms_make.mak" "/usr/src/t150-${VERSION}/Makefile"
+  cp "${SCRIPT_DIR}/t150_driver/dkms.conf" "/usr/src/t150-${VERSION}/"
 
-dkms add -m t150 -v "${VERSION}"
-dkms build -m t150 -v "${VERSION}"
-dkms install -m t150 -v "${VERSION}"
+  dkms add -m t150 -v "${VERSION}"
+  dkms build -m t150 -v "${VERSION}"
+  dkms install -m t150 -v "${VERSION}"
+else
+  echo "=== 3/5 Building & installing patched hid-t150 without DKMS ==="
+  KVER="$(uname -r)"
+  rmmod hid_t150 2>/dev/null || true
+  make -C "${SCRIPT_DIR}/t150_driver/hid-t150" clean
+  make -C "${SCRIPT_DIR}/t150_driver/hid-t150" KDIR="/lib/modules/${KVER}/build" all
+
+  if [[ -f /var/lib/shim-signed/mok/MOK.priv && -f /var/lib/shim-signed/mok/MOK.der ]] && command -v kmodsign >/dev/null 2>&1; then
+    echo "Signing hid-t150.ko with MOK key for Secure Boot..."
+    kmodsign sha512 /var/lib/shim-signed/mok/MOK.priv /var/lib/shim-signed/mok/MOK.der "${SCRIPT_DIR}/t150_driver/hid-t150/hid-t150.ko"
+  fi
+
+  install -d "/lib/modules/${KVER}/extra"
+  install -m 0644 "${SCRIPT_DIR}/t150_driver/hid-t150/hid-t150.ko" "/lib/modules/${KVER}/extra/hid-t150.ko"
+  depmod -a "${KVER}"
+  make -C "${SCRIPT_DIR}/t150_driver/hid-t150" clean
+  echo "Installed non-DKMS module to /lib/modules/${KVER}/extra/hid-t150.ko (re-run after kernel updates)."
+fi
 
 echo "hid-t150" > /etc/modules-load.d/hid-t150.conf
 MOK_PENDING=0

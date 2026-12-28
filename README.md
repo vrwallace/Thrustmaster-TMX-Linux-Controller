@@ -25,6 +25,13 @@ cd ~/tmx
 sudo bash install-tmx.sh
 ```
 
+### Non-DKMS install (optional)
+If you prefer not to use DKMS (or are on a distro without DKMS), pass `--no-dkms`:
+```bash
+sudo bash install-tmx.sh --no-dkms
+```
+This compiles `hid-t150.ko` directly for the running kernel, signs it automatically if `/var/lib/shim-signed/mok/MOK.priv` exists, and installs it to `/lib/modules/$(uname -r)/extra/`. *(You will need to re-run it after kernel updates.)*
+
 > **Secure Boot note:** If Secure Boot is enabled, DKMS automatically signs `hid-t150.ko.zst` with `/var/lib/shim-signed/mok/MOK.der`. If `modprobe hid-t150` reports `Key was rejected by service`, run:
 > ```bash
 > sudo mokutil --import /var/lib/shim-signed/mok/MOK.der
