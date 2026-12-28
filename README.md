@@ -1,2 +1,57 @@
-# Thrustmaster-TMX-Linux-Controller
-Linux control menu, DKMS installer, and udev/systemd auto-switcher for the Thrustmaster TMX Force Feedback Racing Wheel
+# Thrustmaster TMX Linux Controller
+
+Interactive terminal control panel (`tmxmenu.sh`), DKMS installer (`install-tmx.sh`), and `udev` + `systemd` auto-switcher for the **Thrustmaster TMX Force Feedback Racing Wheel** on Linux (Ubuntu / Debian / Zorin OS).
+
+## Why this exists
+
+Out of the box on Linux, the Thrustmaster TMX boots in Xbox/GIP mode (`044f:b67e`) and gets claimed by `xpad` as a generic Xbox pad with broken steering/pedals and no Force Feedback.
+
+This setup:
+1. **Automatically switches** only the TMX (`044f:b67e` → `044f:b67f`) on boot and hotplug via `udev` + `systemd` using patched [`tmdrv`](https://github.com/vrwallace/tmdrv) (**without** blacklisting `xpad`, so your other Xbox/game controllers keep working).
+2. **Builds and installs** patched [`hid-t150`](https://github.com/vrwallace/t150_driver) via DKMS for full 16-bit steering, 3 separate analog pedals, configurable rotation angle (`270°–900°`), Force Feedback, and autocenter control.
+3. **Provides `tmxmenu.sh`**, an interactive terminal menu for adjusting wheel settings live (no `sudo` needed), testing inputs/FFB, saving boot defaults, and configuring Proton/Steam (Wreckfest 2).
+
+## Upstream Pull Requests
+
+Bug fixes discovered while setting this up on Linux `7.0` (`PREEMPT_DYNAMIC`) have been submitted upstream:
+- [`scarburato/t150_driver#73`](https://github.com/scarburato/t150_driver/pull/73) — `GFP_ATOMIC` in spinlock-held FFB callbacks, fixed 2-byte `0x43` FFB gain wire scaling, zero-initialized effect structs, envelope `fade_length` fix, and safe disconnect teardown order.
+- [`her001/tmdrv#14`](https://github.com/her001/tmdrv/pull/14) — bounded timeout, poll sleep, and explicit `handle.close()` while waiting for USB mode switch.
+
+## Quick Install (Ubuntu / Debian / Zorin OS)
+
+```bash
+git clone https://github.com/vrwallace/Thrustmaster-TMX-Linux-Controller.git ~/tmx
+cd ~/tmx
+sudo bash install-tmx.sh
+```
+
+> **Secure Boot note:** If Secure Boot is enabled, DKMS automatically signs `hid-t150.ko.zst` with `/var/lib/shim-signed/mok/MOK.der`. If `modprobe hid-t150` reports `Key was rejected by service`, run:
+> ```bash
+> sudo mokutil --import /var/lib/shim-signed/mok/MOK.der
+> ```
+> Pick a temporary password, reboot, and choose **Enroll MOK → Continue → Yes → enter password → Reboot**.
+
+## Usage (`tmxmenu.sh`)
+
+```bash
+~/tmx/tmxmenu.sh
+# Or quick status check:
+~/tmx/tmxmenu.sh --status
+```
+
+Optional global command symlink:
+```bash
+sudo ln -sf ~/tmx/tmxmenu.sh /usr/local/bin/tmxmenu
+```
+
+### Menu features
+- **Live status header:** USB mode (`044f:b67f` vs `044f:b67e`), `hid_t150` module status, firmware version, current rotation angle, FFB gain `%`, and autocenter state
+- **Instant settings (no `sudo`):** Rotation range (`270°–900°`, `900°` recommended to avoid soft-stop wraparound), FFB gain `%`, autocenter spring toggle & strength, and zeroing `evdev` center deadzone
+- **Testing & diagnostics:** `jstest`, `evtest`, `fftest`, and full USB/DKMS/kernel-log status
+- **Boot defaults & Steam/Proton tools:** Save default rotation range & autocenter to `udev`, trigger manual Xbox→PC mode switch, and manage Wreckfest 2 Proton `winebus` settings (`DisableHidraw=1`, `Enable SDL=1`)
+
+## Steam / Proton notes (e.g., Wreckfest 2)
+
+1. In Steam: **Game Properties → Controller → Disable Steam Input** (keeps Steam Input enabled for your other games/controllers).
+2. Because `hid-t150` starts USB input streaming when `/dev/input/event*` (`evdev`) is opened, set `DisableHidraw=1` and `Enable SDL=1` under `Services\winebus` in the game's Proton prefix (`tmxmenu.sh` → **Option 11 → 2** does this automatically for Wreckfest 2).
+3. Thrustmaster pedals report `1023` (max) untouched and `0` when pressed — toggle **Invert** on Gas/Brake/Clutch in-game.
