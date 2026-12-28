@@ -116,9 +116,9 @@ cat <<'EOF' > /etc/udev/rules.d/99-thrustmaster-tmx.rules
 # Does NOT blacklist xpad, so other Xbox/game controllers keep working normally
 ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="044f", ATTR{idProduct}=="b67e", TAG+="systemd", ENV{SYSTEMD_WANTS}+="tmdrv-tmx.service"
 
-# Grant direct access for Steam/Proton (Wreckfest 2) and wheel tools (Oversteer)
+# Grant direct access for Steam/Proton (via evdev / hid-t150) and wheel tools (Oversteer)
+# Intentionally do NOT grant hidraw access so Proton/Wine always uses evdev through hid-t150
 SUBSYSTEM=="usb", ATTRS{idVendor}=="044f", ATTRS{idProduct}=="b67f", MODE="0666", TAG+="uaccess"
-SUBSYSTEM=="hidraw", ATTRS{idVendor}=="044f", ATTRS{idProduct}=="b67f", MODE="0666", TAG+="uaccess"
 SUBSYSTEM=="input", ATTRS{idVendor}=="044f", ATTRS{idProduct}=="b67f", ENV{ID_INPUT_JOYSTICK}="1", TAG+="uaccess"
 
 # Default to 900° full physical lock + autocenter enabled, and allow user-space adjustment of hid-t150 attributes

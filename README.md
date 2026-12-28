@@ -60,5 +60,10 @@ sudo ln -sf ~/tmx/tmxmenu.sh /usr/local/bin/tmxmenu
 ## Steam / Proton notes (e.g., Wreckfest 2)
 
 1. In Steam: **Game Properties → Controller → Disable Steam Input** (keeps Steam Input enabled for your other games/controllers).
-2. Because `hid-t150` starts USB input streaming when `/dev/input/event*` (`evdev`) is opened, set `DisableHidraw=1` and `Enable SDL=1` under `Services\winebus` in the game's Proton prefix (`tmxmenu.sh` → **Option 11 → 2** does this automatically for Wreckfest 2).
+2. In Steam: **Game Properties → General → Launch Options**, add:
+   ```bash
+   PROTON_DISABLE_HIDRAW=1 %command%
+   ```
+   Because `hid-t150` starts USB input streaming when `/dev/input/event*` (`evdev`) is opened (not `/dev/hidraw*`), disabling `hidraw` ensures Proton/Wine always reads your TMX through `hid-t150` — even across Proton updates and reboots. (`install-tmx.sh` also intentionally omits `hidraw` permissions, and `tmxmenu.sh` → **Option 11 → 2** sets `DisableHidraw=1` + `Enable SDL=1` in Wreckfest 2's prefix.)
 3. Thrustmaster pedals report `1023` (max) untouched and `0` when pressed — toggle **Invert** on Gas/Brake/Clutch in-game.
+4. Plug the TMX directly into a rear motherboard USB port rather than a chained USB hub for reliable FFB and low latency.
