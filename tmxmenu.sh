@@ -239,10 +239,10 @@ action_zero_deadzone() {
   echo "Current evdev calibration:"
   evdev-joystick --showcal "${BY_ID_EV}"
   echo ""
-  read -rp "Set deadzone (flatness) to 0 on all axes? [y/N]: " yn
+  read -rp "Set deadzone (flatness) and fuzz to 0 on all axes? [y/N]: " yn
   if [[ "${yn,,}" == "y" ]]; then
-    evdev-joystick --evdev "${BY_ID_EV}" --deadzone 0
-    echo "${GREEN}Deadzone set to 0.${RESET}"
+    evdev-joystick --evdev "${BY_ID_EV}" --deadzone 0 --fuzz 0
+    echo "${GREEN}Deadzone and fuzz set to 0.${RESET}"
     evdev-joystick --showcal "${BY_ID_EV}"
   fi
   pause
