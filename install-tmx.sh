@@ -112,9 +112,9 @@ TimeoutStartSec=20
 EOF
 
 cat <<'EOF' > /etc/udev/rules.d/99-thrustmaster-tmx.rules
-# Auto-switch Thrustmaster TMX from Xbox/GIP mode (044f:b67e) to native PC wheel mode (044f:b67f)
+# Auto-switch Thrustmaster TMX from Xbox/GIP mode (044f:b67e) or intermediate FFB mode (044f:b65d, e.g. warm reboot from Windows) to native PC wheel mode (044f:b67f)
 # Does NOT blacklist xpad, so other Xbox/game controllers keep working normally
-ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="044f", ATTR{idProduct}=="b67e", TAG+="systemd", ENV{SYSTEMD_WANTS}+="tmdrv-tmx.service"
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="044f", ATTR{idProduct}=="b67e|b65d", TAG+="systemd", ENV{SYSTEMD_WANTS}+="tmdrv-tmx.service"
 
 # Grant direct access for Steam/Proton (via evdev / hid-t150) and wheel tools (Oversteer)
 # Intentionally do NOT grant hidraw access so Proton/Wine always uses evdev through hid-t150
@@ -129,8 +129,8 @@ systemctl daemon-reload
 udevadm control --reload-rules
 
 echo "=== 5/5 Switching connected TMX wheel & verifying ==="
-if lsusb -d 044f:b67e >/dev/null 2>&1; then
-  echo "Detected TMX in Xbox/GIP mode (044f:b67e) — switching to native PC mode..."
+if lsusb -d 044f:b67e >/dev/null 2>&1 || lsusb -d 044f:b65d >/dev/null 2>&1; then
+  echo "Detected TMX in Xbox/GIP or intermediate mode (044f:b67e / 044f:b65d) — switching to native PC mode..."
   systemctl start tmdrv-tmx.service
   sleep 2
   udevadm trigger --attr-match=idVendor=044f --attr-match=idProduct=b67f || true
